@@ -37,6 +37,30 @@ describe('Android Markdown export', () => {
     }
   });
 
+  it('preserves formulas in non-core steps, labels and fill-in answers', async () => {
+    const source = [
+      '<Question id="mock-math" type="blank">', '',
+      '求 <Blank answer="\\frac12" aliases={["0.5"]} kind="text" />。', '',
+      '<Solution>', '', '<Steps>', '  <Step>', '',
+      '    用 $0<x_n<1$。', '',
+      '    $$', '    x=\\frac12', '    $$', '',
+      '  </Step>', '</Steps>', '',
+      '<Callout title="由 $1^\\infty$ 与 $0<x_n<1$ 判断">提示</Callout>',
+      '', '</Solution>', '', '</Question>',
+    ].join('\n');
+    const title = '数学分类模拟题';
+    const sourcePath = 'math/classified-mock-exams/sample.mdx';
+    const android = renderAndroidMarkdown(source, { title, sourcePath });
+    const plain = await renderStaticMarkdown(source, { title, url: '/docs/math/classified-mock-exams/sample' });
+    for (const output of [android, plain]) {
+      expect(output).toContain('\n用 $0<x_n<1$。');
+      expect(output).toContain('\n$$\nx=\\frac12\n$$');
+      expect(output).toContain('由 $1^\\infty$ 与 $0<x_n<1$ 判断');
+      expect(output).toContain('**答案：** $\\frac12$（亦可：0.5）');
+    }
+    expect(android).toMatch(/revision="[a-f0-9]{8}"/u);
+  });
+
   it('preserves authored Markdown and emits native containers for answers and callouts', async () => {
     const source = [
       '---', 'title: 练习', '---', '# 练习', '', '<Question id="q1" type="single">',

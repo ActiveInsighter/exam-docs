@@ -31,6 +31,25 @@ const doc = (path: string) =>
   readFileSync(join(process.cwd(), 'content/docs', path), 'utf8').replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/u, '');
 
 describe('question documents through the real MDX pipeline', () => {
+  it('typesets formula strings in callout titles instead of showing literal TeX', () => {
+    const html = renderToStaticMarkup(createElement(Callout, {
+      title: '当 $0<x_n<1$ 且 $1^\\infty$',
+    }));
+    expect(html).toContain('data-slot="callout-title"');
+    expect(html.match(/class="katex"/gu)).toHaveLength(2);
+    expect(html).not.toContain('$');
+  });
+
+  it('renders both buffer formulas from the reported 27 prediction page', async () => {
+    const page = '408/prediction-27/operating-system/05-io-management.mdx';
+    const source = doc(page);
+    const section = source.slice(source.indexOf('标准公式为：'), source.indexOf('但是考试时一定要先检查公式'));
+    expect(section).toContain('(n-1)');
+    const html = await render(section, page);
+    expect(html.match(/class="katex-display"/gu)).toHaveLength(2);
+    expect(html).not.toContain('katex-error');
+  });
+
   it('turns consecutive <Option> lines into a graded choice group', async () => {
     const html = await render(`<Question id="q1" type="single">
 

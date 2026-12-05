@@ -47,6 +47,8 @@ import { useHeightTransition } from './use-height-transition';
 export interface TabsProps extends TabsRootProps {
   /** Simple mode: one trigger per item, matched by `<Tab>` value or order. */
   items?: string[];
+  /** Server-rendered labels; item values remain unchanged for selection. */
+  itemLabels?: ReactNode[];
   /** Shortcut for `defaultValue` when `items` is provided. @defaultValue 0 */
   defaultIndex?: number;
   /** Extra label at the start of the tab list when `items` is provided. */
@@ -60,6 +62,7 @@ export interface TabsProps extends TabsRootProps {
 export function Tabs({
   ref,
   items,
+  itemLabels,
   label,
   defaultIndex = 0,
   defaultValue = items ? escapeValue(items[defaultIndex]) : undefined,
@@ -76,9 +79,9 @@ export function Tabs({
         {items ? (
           <DocTabsList>
             {label ? <span data-slot="doc-tabs-label">{label}</span> : null}
-            {items.map((item) => (
+            {items.map((item, index) => (
               <DocTabsTrigger key={item} value={escapeValue(item)}>
-                {item}
+                {itemLabels?.[index] ?? item}
               </DocTabsTrigger>
             ))}
           </DocTabsList>
