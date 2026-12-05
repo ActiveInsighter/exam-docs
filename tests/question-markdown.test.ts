@@ -1,13 +1,62 @@
 import { execFileSync } from 'node:child_process';
-import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { renderStaticMarkdown } from '../scripts/static-docs-markdown.mjs';
 import { getLLMText } from '../lib/get-llm-text';
+import { getSiteOrigin } from '../lib/site-url';
 
 const metadata = { title: '练习', url: '/docs/practice' };
 
 describe('question Markdown export', () => {
+  it('removes duplicate page titles and cleans spacing entities in prose', async () => {
+    const result = await renderStaticMarkdown([
+      '# 练习', '', '# 练习', '', '# 附录', '',
+      '分类&nbsp;甲&emsp;&emsp;乙 &#x00a0; 丙。',
+      '`&emsp;` 和 $A&emsp;B$ 是示例。',
+      '', '```md', '# 练习', '&emsp;', '```',
+    ].join('\n'), metadata);
+    expect(result).toContain('# 练习 (/docs/practice)\n\n# 附录');
+    expect(result).toContain('分类 甲 乙 丙。');
+    expect(result).toContain('`&emsp;` 和 $A&emsp;B$');
+    expect(result).toContain('```md\n# 练习\n&emsp;\n```');
+  });
+
+  it('exports directly usable URLs for Markdown, reference and JSX images', async () => {
+    const origin = getSiteOrigin();
+    const result = await renderStaticMarkdown([
+      '![拓扑图](/img/topology.svg "说明")',
+      '![相对路径](../plots/result.svg?size=2#top)',
+      '![外部图](https://static.example.org/chart.png)',
+      '![协议相对](//static.example.org/chart.png)',
+      '![引用图][diagram]',
+      '[普通链接](/img/download.svg)',
+      '', '[diagram]: </img/diagram (1).svg> "图 1"', '',
+      '<img src="/img/示意图.png" alt="图 &amp; 例" />',
+      '', '`![代码](/img/example.svg)`',
+    ].join('\n'), metadata);
+    expect(result).toContain(`![拓扑图](${origin}/img/topology.svg "说明")`);
+    expect(result).toContain(`![相对路径](${origin}/docs/plots/result.svg?size=2#top)`);
+    expect(result).toContain('![外部图](https://static.example.org/chart.png)');
+    expect(result).toContain('![协议相对](https://static.example.org/chart.png)');
+    expect(result).toContain(`\n[diagram]: ${origin}/img/diagram%20%281%29.svg "图 1"`);
+    expect(result).toContain(`![图 & 例](${origin}/img/%E7%A4%BA%E6%84%8F%E5%9B%BE.png)`);
+    expect(result).toContain('[普通链接](/img/download.svg)');
+    expect(result).toContain('`![代码](/img/example.svg)`');
+  });
+
+  it('exports both network destinations and removes redundant annotations in 2024 question 47', async () => {
+    const source = await readFile('content/docs/408/408历年真题/2024.mdx', 'utf8');
+    const result = await renderStaticMarkdown(source, metadata);
+    const networkQuestion = result.slice(result.indexOf('**题目 47**'));
+    expect(networkQuestion).toContain('210.2.3.0/24 和 210.2.4.0/24 两个网络');
+    expect(networkQuestion).toContain('至少需要 30s');
+    expect(networkQuestion).toContain('至少需要 60s');
+    expect(networkQuestion).toContain('由 BGP 协议外部会话 eBGP 完成。');
+    expect(networkQuestion).not.toContain('第 169～171 页');
+    expect(networkQuestion).not.toContain('**【解析】**');
+  });
+
   it('keeps question identity, type, categorized tags, points and inline answer markers', async () => {
     const result = await renderStaticMarkdown([
       '<Question id="stack-1" type="single" number={15} points={5} tags="来源:408 统考 2019，章节:栈与队列、易错">',
