@@ -8,6 +8,35 @@ import { remarkQuestion, type QuestionNode } from '../lib/remark-question';
 import { renderAndroidMarkdown, renderStaticMarkdown } from '../lib/markdown-export.mjs';
 
 describe('Android Markdown export', () => {
+  it('keeps math-core step bodies and display-math options as Markdown', async () => {
+    const source = [
+      '<Question id="math-step" type="single">', '',
+      '求极限。', '',
+      '<Option correct>', '', '$$', 'x=1', '$$', '', '</Option>',
+      '<Solution>', '', '<Steps>', '  <Step>', '',
+      '    ### 证明', '', '    正文 $x$。', '',
+      '    - 一级', '      - 二级', '',
+      '    $$', '    x=1', '    $$', '',
+      '    ~~~text', '      preserve this indent', '    ~~~', '',
+      '  </Step>', '</Steps>', '', '</Solution>', '', '</Question>',
+    ].join('\n');
+    const title = '极限';
+    const sourcePath = 'math/core-questions/sample.mdx';
+    const android = renderAndroidMarkdown(source, { title, sourcePath });
+    const plain = await renderStaticMarkdown(source, { title, url: '/docs/math/core-questions/sample' });
+    expect(android).toContain(':::step\n\n### 证明');
+    expect(android.match(/revision="[a-f0-9]{8}"/u)?.[0]).toBe(
+      renderAndroidMarkdown(source, { title }).match(/revision="[a-f0-9]{8}"/u)?.[0],
+    );
+    expect(plain).toContain('**A.**\n\n$$\nx=1\n$$');
+    for (const output of [android, plain]) {
+      expect(output).toContain('\n- 一级\n  - 二级\n');
+      expect(output).toContain('\n~~~text\n  preserve this indent\n~~~\n');
+      expect(output.match(/^\$\$$/gmu)).toHaveLength(4);
+      expect(output).not.toMatch(/^ {4}### /mu);
+    }
+  });
+
   it('preserves authored Markdown and emits native containers for answers and callouts', async () => {
     const source = [
       '---', 'title: 练习', '---', '# 练习', '', '<Question id="q1" type="single">',

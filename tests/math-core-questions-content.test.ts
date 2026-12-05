@@ -1,11 +1,21 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { unified } from 'unified';
+import remarkParse from 'remark-parse';
+import remarkMath from 'remark-math';
+import remarkGfm from 'remark-gfm';
 import { getShortDocSlugPath } from '../lib/doc-paths.mjs';
 import { buildStaticMarkdownDocument } from '../scripts/static-docs-markdown.mjs';
 import { findFormulaErrors } from './helpers/formula-errors';
 
 const root = join(process.cwd(), 'content/docs/math/core-questions');
+const markdownParser = unified().use(remarkParse).use(remarkGfm).use(remarkMath);
+
+function codeBlockLines(node: { type: string; position?: { start: { line: number } }; children?: readonly unknown[] }): number[] {
+  return node.type === 'code' ? [node.position?.start.line ?? 0] :
+    (node.children ?? []).flatMap((child) => codeBlockLines(child as Parameters<typeof codeBlockLines>[0]));
+}
 
 function pagesIn(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -38,7 +48,11 @@ describe('Graduate mathematics core questions', () => {
       const renderErrors: string[] = [];
       for (const page of pages) {
         const content = readFileSync(page, 'utf8');
-        const { markdown } = await buildStaticMarkdownDocument(page, page.slice(join(process.cwd(), 'content/docs').length + 1));
+        const { markdown, androidMarkdown } = await buildStaticMarkdownDocument(page, page.slice(join(process.cwd(), 'content/docs').length + 1));
+        // This math collection has no authored code blocks. Check the final
+        // Markdown, not just its MDX source: wrapper removal can create code.
+        expect(codeBlockLines(markdownParser.parse(androidMarkdown)), page).toEqual([]);
+        expect(codeBlockLines(markdownParser.parse(markdown)), page).toEqual([]);
         const questions = [...content.matchAll(/<Question\b[^>]*>([\s\S]*?)<\/Question>/gu)];
         expect(content.match(/<Question\b/gu)?.length ?? 0, page).toBe(questions.length);
         expect([...content.matchAll(/<Question\b[^>]*id="([^"]+)"/gu)].every((match) => match[1].startsWith('core-1102-')), page).toBe(true);
