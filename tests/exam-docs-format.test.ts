@@ -23,12 +23,17 @@ describe('exam document formats', () => {
     const docsRoot = resolve(process.cwd(), 'content', 'docs');
     const mdxFiles = await collectMdxFiles(docsRoot);
     const invalidFiles: string[] = [];
-    const literalMarkdownControlPattern =
-      /<Option(?: correct)?>(?![^<]*\$)[^<]*(?:\*|~)[^<]*<\/Option>/u;
+    const optionPattern = /<Option(?: correct)?>([^<]*)<\/Option>/gu;
 
     for (const file of mdxFiles) {
       const source = await readFile(file, 'utf8');
-      if (literalMarkdownControlPattern.test(source)) {
+      const hasUnescapedControl = Array.from(source.matchAll(optionPattern), ([, option]) => {
+        // Markdown treats these characters literally in inline code spans,
+        // such as the multiplication operator in a postfix expression.
+        const prose = option.replace(/(\x60+)([\s\S]*?)\1(?!\x60)/gu, '');
+        return !prose.includes('$') && /(?<!\\)[*~]/u.test(prose);
+      }).some(Boolean);
+      if (hasUnescapedControl) {
         invalidFiles.push(relative(process.cwd(), file));
       }
     }
