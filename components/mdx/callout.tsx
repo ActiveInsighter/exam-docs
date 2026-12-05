@@ -6,6 +6,7 @@ import {
   type CalloutType,
 } from 'fumadocs-ui/components/callout';
 import type { ReactNode } from 'react';
+import { formulaLabel } from './formula-label';
 
 /*
  * The MDX `Callout` (styles/doc-callout.css).
@@ -34,7 +35,7 @@ export function Callout({ type = 'info', title, children, ...props }: CalloutPro
 
   return (
     <CalloutContainer type={resolved} data-callout={resolved} {...props}>
-      {title ? <CalloutTitle data-slot="callout-title">{title}</CalloutTitle> : null}
+      {title ? <CalloutTitle data-slot="callout-title">{formulaLabel(title)}</CalloutTitle> : null}
       <CalloutDescription data-slot="callout-body">{children}</CalloutDescription>
     </CalloutContainer>
   );
