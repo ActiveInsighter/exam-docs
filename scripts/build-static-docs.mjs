@@ -1,9 +1,11 @@
-import { cp, link, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { cp, link, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { cpus, freemem, totalmem } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import nextEnv from '@next/env';
+import { androidMarkdownVersion } from '../lib/markdown-export.mjs';
 import { computeStaticBuildId } from './static-build-id.mjs';
 import { shouldIncludeInStaticDocsProject } from './static-docs-config.mjs';
 import {
@@ -266,7 +268,7 @@ async function generateStaticMarkdownRoutes(outputRoot) {
     isStaticDocSourceFile(filePath),
   );
 
-  let writtenCount = 0;
+  const pages = new Map();
 
   for (const sourcePath of sourceFiles) {
     const relativePath = path.relative(contentRoot, sourcePath).replaceAll('\\', '/');
@@ -278,14 +280,24 @@ async function generateStaticMarkdownRoutes(outputRoot) {
     const androidPath = path.join(outputRoot, 'android', outputPath);
     await mkdir(path.dirname(androidPath), { recursive: true });
     await writeFile(androidPath, androidMarkdown);
-    writtenCount += 1;
+    const route = `/${outputPath.slice(0, -'.md'.length)}`;
+    if (pages.has(route)) throw new Error(`Duplicate Android Markdown route: ${route}`);
+    pages.set(route, createHash('sha256').update(androidMarkdown).digest('hex'));
   }
 
-  if (writtenCount === 0) {
+  if (pages.size === 0) {
     throw new Error('No documentation sources found for static markdown generation.');
   }
 
-  return writtenCount;
+  // Shard zero owns the complete directory and Markdown exports, regardless of the HTML shard layout.
+  const directory = await readFile(path.join(outputRoot, 'doc-sources.json'));
+  await writeFile(path.join(outputRoot, 'doc-versions.json'), JSON.stringify({
+    version: 1,
+    androidMarkdownVersion,
+    directory: createHash('sha256').update(directory).digest('hex'),
+    pages: Object.fromEntries([...pages.keys()].sort().map((route) => [route, pages.get(route)])),
+  }));
+  return pages.size;
 }
 
 async function summarizeOutput(outputRoot) {

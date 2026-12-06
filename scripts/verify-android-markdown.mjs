@@ -1,10 +1,18 @@
+import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { androidMarkdownVersion } from '../lib/android-markdown-version.mjs';
 
 const root = process.argv[2] ?? '.static-docs';
 const expectedCount = Number(process.argv[3]);
-const manifest = JSON.parse(await readFile(path.join(root, 'doc-sources.json'), 'utf8'));
+const directory = await readFile(path.join(root, 'doc-sources.json'), 'utf8');
+const manifest = JSON.parse(directory);
+const versions = JSON.parse(await readFile(path.join(root, 'doc-versions.json'), 'utf8'));
+const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+if (versions.version !== 1 || versions.androidMarkdownVersion !== androidMarkdownVersion ||
+    versions.directory !== sha256(directory) || Object.keys(versions.pages).length !== expectedCount) {
+  throw new Error('Android reader version manifest does not match the directory or export set.');
+}
 if (manifest.androidMarkdownVersion !== androidMarkdownVersion) {
   throw new Error('The directory manifest does not advertise the Android export version.');
 }
@@ -30,6 +38,8 @@ for (const url of urls) {
 }
 for (const file of exports) {
   const markdown = await readFile(file, 'utf8');
+  const route = `/${path.relative(path.join(root, 'android'), file).split(path.sep).join('/').slice(0, -3)}`;
+  if (versions.pages[route] !== sha256(markdown)) throw new Error(`Incorrect Android Markdown hash: ${route}`);
   if (!/^#[ \t]+/u.test(markdown)) throw new Error(`Missing Android document title: ${file}`);
 
   // Match the reader's directive and fence boundaries.
