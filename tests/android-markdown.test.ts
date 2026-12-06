@@ -83,6 +83,23 @@ describe('Android Markdown export', () => {
     expect(ai).not.toContain(':::solution');
   });
 
+  it('renders escaped set braces as math while preserving raw Android grading keys', async () => {
+    const answer = String.raw`\{0,1,y-1\}`;
+    const source = [
+      '<Question id="set-answer" type="blank">',
+      `求 <Blank answer="${answer}" aliases={["{0,1,y-1}"]} kind="text" />。`,
+      '<Solution>', '', '用定义计算。', '', '</Solution>', '</Question>',
+    ].join('\n');
+    const android = renderAndroidMarkdown(source, { title: '集合' });
+    const plain = await renderStaticMarkdown(source, { title: '集合', url: '/docs/set' });
+    for (const output of [android, plain]) expect(output).toContain(`**答案：** $${answer}$（亦可：{0,1,y-1}）`);
+    const keys = android.match(/blanks="((?:[^"\\]|\\.)*)"/u)?.[1];
+    expect(keys).toBeDefined();
+    expect(JSON.parse(keys!.replace(/\\(["\\])/gu, '$1'))).toEqual([
+      { answer, aliases: ['{0,1,y-1}'], kind: 'text' },
+    ]);
+  });
+
   it('preserves the web revision for a versioned question', () => {
     const body = [
       '<Question id="shared" type="boolean" answer={true}>',
