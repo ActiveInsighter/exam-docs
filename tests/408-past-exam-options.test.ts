@@ -1,0 +1,74 @@
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { renderAndroidMarkdown, renderStaticMarkdown } from '../lib/markdown-export.mjs';
+
+const scope = 'content/docs/408';
+function cards(body: string) {
+  return [...body.matchAll(/<Question\b([^>]+)>([\s\S]*?)<\/Question>/gu)]
+    .filter(([, attrs]) => /\btype="single"/u.test(attrs))
+    .map(([, attrs, content]) => ({
+      id: /\bid="([^"]+)"/u.exec(attrs)?.[1],
+      options: [...content.matchAll(/<Option\b([^>]*)>([\s\S]*?)<\/Option>/gu)]
+        .map(([, props, value]) => ({ value: value.trim(), correct: /\bcorrect\b/u.test(props) })),
+      content,
+    }));
+}
+
+function readDir(path: string): string[] {
+  return readdirSync(path, { withFileTypes: true }).flatMap(entry => {
+    const full = join(path, entry.name);
+    return entry.isDirectory() ? readDir(full) : entry.name.endsWith('.mdx') ? [full] : [];
+  });
+}
+
+describe('408 past-exam choice alternatives', () => {
+  const annual = readDir(join(scope, '408历年真题')).flatMap(path => cards(readFileSync(path, 'utf8')));
+  const classified = readDir(join(scope, 'past-exams')).flatMap(path => cards(readFileSync(path, 'utf8')));
+  const all = [...annual, ...classified];
+
+  it('retains four distinguishable, nonempty options and one key in both editions', () => {
+    expect(annual).toHaveLength(classified.length);
+    expect(annual.length).toBeGreaterThanOrEqual(680);
+    for (const { id, options } of all) {
+      expect(options, id).toHaveLength(4);
+      expect(options.filter(option => option.correct), id).toHaveLength(1);
+      const texts = options.map(option => option.value.normalize('NFKC').replace(/\s+/gu, ''));
+      expect(texts.includes(''), id).toBe(false);
+      expect(new Set(texts).size, id).toBe(4);
+      for (const [path] of options.flatMap(o => [...o.value.matchAll(/!\[[^\]]*\]\((\/img\/[^)]+)\)/gu)]).map(m => [m[1]])) {
+        expect(existsSync('public' + path), id + ' ' + path).toBe(true);
+      }
+    }
+  });
+
+  it('keeps the repeated port name as a genuine distinct distractor', () => {
+    for (const id of ['408-2017-21', '408-7c4a2e-021']) {
+      const q = all.find(q => q.id === id);
+      expect(q?.options[2].value.replace(/\s+/gu, '')).toBe('I/O端口和I/O端口之间');
+      expect(q?.options[3].correct).toBe(true);
+    }
+  });
+
+  it.each([
+    ['408-2009-04', '408-ada0b4-012', /2009-q04-/u],
+    ['408-2010-03', '408-67f846-019', /2010-q03-option-/u],
+    ['408-2017-08', '408-ada0b4-004', /2017-q08-/u],
+  ] as const)('exports separately selectable original tree figures for %s', async (a, c, prefix) => {
+    for (const id of [a, c]) {
+      const card = all.find(q => q.id === id)!;
+      expect(card.options).toHaveLength(4);
+      const source = '<Question id="' + id + '" type="single">' + card.content + '</Question>';
+      const android = renderAndroidMarkdown(source, {title: '408', sourcePath:'408/test.mdx'});
+      const normal = await renderStaticMarkdown(source, {title: '408', url: '/docs/408/test'});
+      const shared = card.options.map(option => {
+        const path = /\]\((\/img\/[^)]+)\)/u.exec(option.value)?.[1];
+        expect(path, id).toMatch(prefix);
+        expect(android, id).toContain(path);
+        expect(normal, id).toContain(path);
+        return path;
+      });
+      expect(new Set(shared).size).toBe(4);
+    }
+  });
+});
