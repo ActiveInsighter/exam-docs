@@ -28,8 +28,10 @@ describe('408 past-exam choice alternatives', () => {
   const all = [...annual, ...classified];
 
   it('retains four distinguishable, nonempty options and one key in both editions', () => {
-    expect(annual).toHaveLength(classified.length);
-    expect(annual.length).toBeGreaterThanOrEqual(680);
+    // The classified collection covers 2009–2025. The 2026 paper is annual-only.
+    expect(classified).toHaveLength(17 * 40);
+    expect(annual.filter(q => !q.id?.startsWith('408-2026-'))).toHaveLength(classified.length);
+    expect(annual.filter(q => q.id?.startsWith('408-2026-'))).toHaveLength(40);
     for (const { id, options } of all) {
       expect(options, id).toHaveLength(4);
       expect(options.filter(option => option.correct), id).toHaveLength(1);
@@ -39,6 +41,20 @@ describe('408 past-exam choice alternatives', () => {
       for (const [path] of options.flatMap(o => [...o.value.matchAll(/!\[[^\]]*\]\((\/img\/[^)]+)\)/gu)]).map(m => [m[1]])) {
         expect(existsSync('public' + path), id + ' ' + path).toBe(true);
       }
+    }
+  });
+
+  it('keeps the complete 2026 paper and all its vector diagrams', () => {
+    const body = readFileSync(join(scope, '408历年真题/2026.mdx'), 'utf8');
+    expect([...body.matchAll(/<Question id="408-2026-(\d+)"/gu)].map(m => Number(m[1])))
+      .toEqual(Array.from({ length: 47 }, (_, i) => i + 1));
+    const paths = [...body.matchAll(/!\[[^\]]+\]\(([^)]+)\)/gu)].map(m => m[1]);
+    expect(new Set(paths).size).toBe(16);
+    for (const path of paths) {
+      expect(path).toMatch(/^\/img\/408-2026\/[\w-]+\.svg$/u);
+      const svg = readFileSync(join('public', path), 'utf8');
+      expect(svg).toMatch(/<svg\b[^>]*viewBox=/u);
+      expect(svg).not.toMatch(/<image\b|data:image/iu);
     }
   });
 
