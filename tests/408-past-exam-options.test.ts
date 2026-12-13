@@ -49,7 +49,16 @@ describe('408 past-exam choice alternatives', () => {
     expect([...body.matchAll(/<Question id="408-2026-(\d+)"/gu)].map(m => Number(m[1])))
       .toEqual(Array.from({ length: 47 }, (_, i) => i + 1));
     const paths = [...body.matchAll(/!\[[^\]]+\]\(([^)]+)\)/gu)].map(m => m[1]);
-    expect(new Set(paths).size).toBe(16);
+    expect(new Set(paths).size).toBe(32);
+    const solutions = [...body.matchAll(/<Solution>([\s\S]*?)<\/Solution>/gu)].map(m => m[1]);
+    expect(solutions).toHaveLength(47);
+    for (const solution of solutions) expect(solution).toMatch(/【(?:点评|提示)】/u);
+    expect(solutions.join('').match(/\/img\/408-2026\/a[\w-]+\.svg/gu)).toHaveLength(22);
+    for (const { id, options, content } of cards(body)) {
+      const key = 'ABCD'[options.findIndex(option => option.correct)];
+      expect(content, id).toContain('**答案 ' + key + '**');
+    }
+    expect(body).toContain('## 三、试卷分析');
     for (const path of paths) {
       expect(path).toMatch(/^\/img\/408-2026\/[\w-]+\.svg$/u);
       const svg = readFileSync(join('public', path), 'utf8');
