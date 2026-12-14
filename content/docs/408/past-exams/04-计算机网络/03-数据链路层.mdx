@@ -671,6 +671,32 @@ IEEE802.11 无线局域网 MAC 协议 CSMA/CA 进行信道预约的方法是（ 
 
 </Question>
 
+<Question id="408-pe-2026-35" type="single" number="2026·35" points={2} tags="来源:2026考研408, 科目:计算机网络, 考点:CSMA/CA">
+
+假设某采用 CSMA/CA 的 IEEE 802.11 无线局域网，数据传输速率为 300 Mbps，DIFS = 128 μs，SIFS = 28 μs，忽略除数据帧外的其他帧的传输时延以及信号传播时延。若主机 H 发送一个总长度为 1500 B 的数据帧，则 H 从开始发送数据帧时刻起，到确认接收方接收到该帧为止，所需的时间至少是（ ）。
+
+<Option>40 μs</Option>
+<Option correct>68 μs</Option>
+<Option>168 μs</Option>
+<Option>196 μs</Option>
+
+<Solution>
+
+**答案 B**
+
+计时起点是“H 开始发送数据帧的时刻”，终点是“确认接收方已收到该帧”。分三步分析：
+
+① 数据帧发送时延 $T_{\mathrm{data}}=\dfrac{1500\,\mathrm B}{300\,\mathrm{Mbps}}=40\,\mu\mathrm s$。即 $t=40\,\mu\mathrm s$ 时发送方发完最后一个比特，题目说“忽略信号的传播时延”，则此时接收方收完最后一个比特。
+
+② SIFS 等待：IEEE 802.11 规定接收方正确收到数据帧后，须等待一个短帧间间隔 SIFS 再回送 ACK（ACK 属高优先级帧，用短的 SIFS 抢占信道）。题目已忽略 ACK 的发送时延与传播时延，故“接收方开始回送 ACK”即标志其已收到该帧，发生时刻为 $t=40+28=68\,\mu\mathrm s$。
+
+③ DIFS 不计入：DIFS 是发送方在发送数据帧之前监听、争用信道时的等待，发生在计时起点 t=0 之前，与本次计时无关。故选 B。
+
+**【点评】** 难题。考查 IEEE 802.11 CSMA/CA 中“数据帧-SIFS-ACK”的应答时序与发送时延计算，该考点本身就是冷门考点，而且题目陷阱密集：计时起点（“开始发送时刻”而非“产生发送意愿时刻”）与题目豁免项（ACK 传输时延以及信号传播等忽略）两处看错就会误选。
+
+</Solution>
+</Question>
+
 ## 3.4 局域网
 
 <Question id="408-7496cf-027" type="single" number={26} tags="来源:2012考研408">
@@ -922,4 +948,47 @@ IBSS、To AP、From AP 和 WDS 这 4 类数据帧（对应四种通信场景）�
 
 </Solution>
 
+</Question>
+
+<Question id="408-pe-2026-36" type="single" number="2026·36" points={2} tags="来源:2026考研408, 科目:计算机网络, 考点:VLAN">
+
+支持 VLAN 划分的以太网交换机，已按端口划分了 2 个 VLAN。VLAN 划分结果及部分端口连接主机的 MAC 地址如下图所示。
+
+![VLAN端口划分及MAC地址](/img/408-2026/q36-vlan.svg)
+
+下列具有不同目的 MAC 地址（DA）和源 MAC 地址（SA）的以太网帧 F1～F4 中，H3 会接收到的是（ ）。
+
+- F1：DA = 00-1A-2B-3C-4D-03，SA = 00-1A-2B-3C-4D-01
+- F2：DA = 00-1A-2B-3C-4D-03，SA = 00-1A-2B-3C-4D-05
+- F3：DA = FF-FF-FF-FF-FF-FF，SA = 00-1A-2B-3C-4D-02
+- F4：DA = FF-FF-FF-FF-FF-FF，SA = 00-1A-2B-3C-4D-06
+
+<Option>仅 F1、F2</Option>
+<Option correct>仅 F1、F3</Option>
+<Option>仅 F2、F4</Option>
+<Option>仅 F3、F4</Option>
+
+<Solution>
+
+**答案 B**
+
+各主机连接的端口及归属的 VLAN 如下表所示。
+
+![主机对应的交换机端口及所属 VLAN](/img/408-2026/a36-ports.svg)
+
+转发规则：帧从某端口进入交换机即归属该端口所在 VLAN，单播按 MAC 表转发、广播在所属 VLAN 内泛洪，一切处理都被限制在该 VLAN 之内。逐帧判断（H3 在端口 5，属 VLAN1）：
+
+① F1：DA=H3，SA=H1（端口 13，VLAN1）。F1 是单播，源与目的 MAC 地址同属 VLAN1，查 MAC 表后从端口 5 送出，H3 收到✓；
+
+② F2：DA=H3，SA=H5（端口 9，VLAN2）。F2 是单播，源 MAC 地址属于 VLAN2，该帧被限定在 VLAN2 内处理，不可能跨越 VLAN 边界送达端口 5，H3 收不到×；
+
+③ F3：DA 是广播地址，SA=H2（端口 2，VLAN1）。广播帧在 VLAN1 内泛洪，端口 5 在泛洪范围内，H3 收到✓；
+
+④ F4：DA 是广播地址，SA=H6（端口 12，VLAN2）。广播帧只在 VLAN2 内泛洪，不会进入 VLAN1，H3 收不到×。
+
+综上，H3 收到 F1、F3，故选 B。
+
+**【点评】** 难题。综合考查按端口划分 VLAN、广播域隔离以及交换机自学习/转发规则。本题和 2024 年 408 第 35 题类似。
+
+</Solution>
 </Question>
