@@ -85,7 +85,7 @@ describe('exam document formats', () => {
     expect(invalidLocations).toEqual([]);
   });
 
-  it('numbers the questions on each page consecutively from 1', async () => {
+  it('keeps the page-local numeric question sequence consecutive', async () => {
     const docsRoot = resolve(process.cwd(), 'content', 'docs');
     const mdxFiles = await collectMdxFiles(docsRoot);
     const invalidPages: string[] = [];
@@ -106,13 +106,15 @@ describe('exam document formats', () => {
 
         const question = /^\s*<Question\b([^>]*)>/u.exec(line);
         if (!question) continue;
-        position += 1;
-
         const number = /\bnumber=\{([^}]*)\}|\bnumber=(?:"([^"]*)"|'([^']*)')/u.exec(question[1]);
-        if (!number) continue;
+        if (!number) {
+          position += 1;
+          continue;
+        }
         const raw = String(number[1] ?? number[2] ?? number[3]).trim();
-        // `number={false}` hides the label; string labels ("例 1") are intentional.
+        // Hidden or custom labels (such as "2026·41") do not advance the counter.
         if (raw === 'false' || !/^-?\d+$/u.test(raw)) continue;
+        position += 1;
         if (Number(raw) !== position) {
           problems.push(`第 ${index + 1} 行显示 ${raw}，应为 ${position}`);
         }

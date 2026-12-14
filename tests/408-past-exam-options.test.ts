@@ -28,9 +28,9 @@ describe('408 past-exam choice alternatives', () => {
   const all = [...annual, ...classified];
 
   it('retains four distinguishable, nonempty options and one key in both editions', () => {
-    // The classified collection covers 2009–2025. The 2026 paper is annual-only.
-    expect(classified).toHaveLength(17 * 40);
-    expect(annual.filter(q => !q.id?.startsWith('408-2026-'))).toHaveLength(classified.length);
+    expect(classified).toHaveLength(18 * 40);
+    expect(annual).toHaveLength(classified.length);
+    expect(classified.filter(q => q.id?.startsWith('408-pe-2026-'))).toHaveLength(40);
     expect(annual.filter(q => q.id?.startsWith('408-2026-'))).toHaveLength(40);
     for (const { id, options } of all) {
       expect(options, id).toHaveLength(4);

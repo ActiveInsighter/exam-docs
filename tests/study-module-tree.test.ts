@@ -20,7 +20,7 @@ function walkFiles(directory: string): string[] {
 }
 
 describe('documentation source structure', () => {
-  it('extracts 119 essay questions from past-exams into past-exams-large-questions under the same 25 chapters', () => {
+  it('organizes 126 essay questions in the same 25 chapters as the classified choices', () => {
     const referenceRoot = join(docsRoot, '408', 'past-exams');
     const collectionRoot = join(docsRoot, '408', 'past-exams-large-questions');
     const subjects = ['01-数据结构', '02-计算机组成原理', '03-操作系统', '04-计算机网络'];
@@ -58,7 +58,7 @@ describe('documentation source structure', () => {
         subjectCount += qOpenCount;
         chapterCount += 1;
       }
-      expect(subjectCount).toBe(subjectIndex === 3 ? 17 : 34);
+      expect(subjectCount).toBe(subjectIndex === 3 ? 18 : 36);
     }
     expect(chapterCount).toBe(25);
   });
