@@ -6,6 +6,12 @@ import { pathToFileURL } from 'node:url';
 // Reuse the actual Fumadocs loader (including slug/title plugins). Bundle only
 // local TS and generated metadata, never document bodies or browser code.
 export async function buildStaticTree(stageRoot) {
+  // CI refreshes the collections during install. Local edits after npm ci
+  // must be reflected in the sidebar before Next starts its own generation.
+  if (process.env.GITHUB_ACTIONS !== 'true') {
+    const { postInstall } = await import('fumadocs-mdx/next');
+    await postInstall();
+  }
   const outfile = path.join(stageRoot, 'sidebar-source.mjs');
   try {
     await build({

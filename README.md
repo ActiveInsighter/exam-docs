@@ -145,6 +145,22 @@ Markdown downloads and the development LLM endpoint preserve question IDs,
 question types, built-in tags, points, numbering, answers and explanations.
 Multiline component props are supported. See [the export format](docs/markdown-export.md).
 
+## Static build performance
+
+The export stage bundles the Fumadocs sidebar once as a shared client module.
+It uses the same loader for server rendering and hydration. The development
+server continues to read the live tree. Next can inline a small layout into the
+page payload, so only standalone layout files need a shared rewrite.
+
+The Cloudflare workflow distributes Markdown and Android exports across
+the existing page runners with `STATIC_DOCS_SHARD_MARKDOWN=1`. The merge job
+checks the directory digest, route uniqueness, export counts and Android
+hashes. Standalone builds still produce the complete reader manifest.
+
+Compare the slowest `static_package_total` across all shards, then check
+`package_bytes` after merge. Search runs in parallel and its manifest is
+content-addressed. The individual shard sizes include repeated shared assets.
+
 ## Deployment
 
 The current deployment workflow,
