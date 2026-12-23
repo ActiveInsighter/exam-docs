@@ -1,3 +1,5 @@
+import { parallelBuild } from './parallel-build.mjs';
+import { canonicalizeZBSearchDatabase } from './canonicalize-zbsearch.mjs';
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -516,7 +518,7 @@ function splitRecordsForSafety(records, depth) {
   return buckets;
 }
 
-async function writeRoutedShard({
+export async function writeRoutedShard({
   kind,
   records,
   category,
@@ -525,7 +527,7 @@ async function writeRoutedShard({
   searchDirectory,
   depth = 0,
 }) {
-  const json = await exportSimpleIndex(records);
+  const json = canonicalizeZBSearchDatabase(await exportSimpleIndex(records));
   const sizes = compressionSizes(json);
 
   if (sizes.bytes > ZBSEARCH_SOFT_MAX_BYTES && records.length > 1) {
@@ -639,39 +641,39 @@ export async function buildZBSearchIndex({
     bodyUnitsByGroup.set(page.group, groupUnits);
   }
 
-  const coreShards = [];
+  const tasks = [];
   for (const [category, units] of Array.from(coreUnitsByCategory.entries()).sort(([a], [b]) => a.localeCompare(b))) {
     const plans = splitStableUnits(units, ZBSEARCH_CORE_SOURCE_TARGET_CHARS);
     for (const plan of plans) {
-      coreShards.push(
-        ...(await writeRoutedShard({
-          kind: 'core',
-          records: plan.units.flatMap((unit) => unit.records),
-          category,
-          group: category,
-          key: plan.key,
-          searchDirectory,
-        })),
-      );
+      tasks.push([{
+        kind: 'core',
+        records: plan.units.flatMap((unit) => unit.records),
+        category,
+        group: category,
+        key: plan.key,
+        searchDirectory,
+      }]);
     }
   }
 
-  const bodyShards = [];
+  const coreCount = tasks.length;
   for (const [group, units] of Array.from(bodyUnitsByGroup.entries()).sort(([a], [b]) => a.localeCompare(b))) {
     const plans = splitStableUnits(units, ZBSEARCH_SOURCE_TARGET_CHARS);
     for (const plan of plans) {
-      bodyShards.push(
-        ...(await writeRoutedShard({
-          kind: 'body',
-          records: plan.units.flatMap((unit) => unit.records),
-          category: plan.units[0]?.category ?? 'root',
-          group,
-          key: plan.key,
-          searchDirectory,
-        })),
-      );
+      tasks.push([{
+        kind: 'body',
+        records: plan.units.flatMap((unit) => unit.records),
+        category: plan.units[0]?.category ?? 'root',
+        group,
+        key: plan.key,
+        searchDirectory,
+      }]);
     }
   }
+
+  const shards = await parallelBuild(import.meta.url, 'writeRoutedShard', tasks);
+  const coreShards = shards.slice(0, coreCount).flat();
+  const bodyShards = shards.slice(coreCount).flat();
 
   const categories = Array.from(categoryData.values())
     .sort((left, right) => left.id.localeCompare(right.id))

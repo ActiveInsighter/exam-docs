@@ -104,7 +104,7 @@ describe('documentation source structure', () => {
 
     expect(layout).not.toContain('study-modules');
     expect(layout).not.toMatch(/\btabs\s*=/u);
-    expect(layout).toContain('tree={source.getPageTree()}');
+    expect(layout).toContain('tree={staticTree ? undefined : source.getPageTree()}');
   });
 
   it('gives every Markdown page a title and no longer imports Docusaurus-only components', () => {

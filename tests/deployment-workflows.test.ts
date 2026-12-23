@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 describe('static deployment workflows', () => {
   it.each([
+    'refs/heads/perf/static-docs',
     'refs/heads/codex/animate-ui-finish-20261111',
     'refs/heads/codex/animate-ui-modal-motion-20261112',
     'refs/heads/codex/rewrite-modal-motion-20261112',

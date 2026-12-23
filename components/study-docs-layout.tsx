@@ -1,5 +1,7 @@
 'use client';
 
+import { staticTree } from '@/lib/static-tree';
+
 import type { ComponentProps } from 'react';
 import { DocsLayout, useSpaciousLayout, type DocsLayoutProps } from 'fumadocs-ui/layouts/spacious';
 import { HeaderActions } from 'fumadocs-ui/layouts/spacious/slots/actions';
@@ -38,6 +40,10 @@ function StudyMobileHeader({ className, ...props }: ComponentProps<'header'>) {
 
 // Spacious layout (the one fumadocs.dev uses): `root: true` folders become the
 // sidebar tab dropdown.
-export function StudyDocsLayout(props: DocsLayoutProps) {
-  return <DocsLayout {...props} sidebar={{ defaultOpenLevel: 0 }} slots={{ header: StudyMobileHeader, actions: StudyHeaderActions, ...props.slots }} />;
+export function StudyDocsLayout({ tree, ...props }: Omit<DocsLayoutProps, 'tree'> & {
+  tree?: DocsLayoutProps['tree'];
+}) {
+  const navigation = tree ?? staticTree;
+  if (!navigation) throw new Error('Missing documentation sidebar');
+  return <DocsLayout {...props} tree={navigation} sidebar={{ defaultOpenLevel: 0 }} slots={{ header: StudyMobileHeader, actions: StudyHeaderActions, ...props.slots }} />;
 }

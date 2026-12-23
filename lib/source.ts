@@ -1,25 +1,8 @@
-import { docs } from 'collections/dynamic';
 import { blog } from 'collections/server';
-import { loader } from 'fumadocs-core/source';
 import { toFumadocsSource } from 'fumadocs-mdx/runtime/server';
-import { getShortDocSlugs } from './doc-paths.mjs';
+import { loader } from 'fumadocs-core/source';
 
-export const source = loader({
-  baseUrl: '/docs',
-  source: docs.toFumadocsSource(),
-  slugs: (file) => getShortDocSlugs(file.path),
-  plugins: ({ typedPlugin }) => [
-    typedPlugin({
-      name: 'collapsed-sidebar-folders',
-      transformPageTree: {
-        folder(node) {
-          node.defaultOpen = false;
-          return node;
-        },
-      },
-    }),
-  ],
-});
+export { source } from './docs-source';
 
 export const blogSource = loader({
   baseUrl: '/blog',

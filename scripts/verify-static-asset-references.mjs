@@ -33,11 +33,13 @@ export async function findMissingStaticAssetReferences(rootDir) {
   const references = new Map();
 
   for (const file of files) {
-    const text = await readFile(file, 'utf8');
+    // Asset URLs are ASCII. Scan bytes without decoding the whole Unicode page.
+    const text = await readFile(file, 'latin1');
+    const relative = path.relative(root, file);
     for (const rawReference of text.match(STATIC_REFERENCE_RE) ?? []) {
       const reference = normalizeReference(rawReference);
       const sources = references.get(reference) ?? new Set();
-      sources.add(path.relative(root, file));
+      sources.add(relative);
       references.set(reference, sources);
     }
   }

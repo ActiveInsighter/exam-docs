@@ -1,3 +1,5 @@
+import { parallelBuild } from './parallel-build.mjs';
+import { buildStaticTree } from './build-static-tree.mjs';
 import { createHash } from 'node:crypto';
 import { cp, link, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { cpus, freemem, totalmem } from 'node:os';
@@ -9,7 +11,6 @@ import { androidMarkdownVersion } from '../lib/markdown-export.mjs';
 import { computeStaticBuildId } from './static-build-id.mjs';
 import { shouldIncludeInStaticDocsProject } from './static-docs-config.mjs';
 import {
-  buildStaticMarkdownDocument,
   isStaticDocSourceFile,
 } from './static-docs-markdown.mjs';
 
@@ -270,9 +271,12 @@ async function generateStaticMarkdownRoutes(outputRoot) {
 
   const pages = new Map();
 
-  for (const sourcePath of sourceFiles) {
-    const relativePath = path.relative(contentRoot, sourcePath).replaceAll('\\', '/');
-    const { outputPath, markdown, androidMarkdown } = await buildStaticMarkdownDocument(sourcePath, relativePath);
+  const documents = await parallelBuild(
+    new URL('./static-docs-markdown.mjs', import.meta.url).href,
+    'buildStaticMarkdownDocument',
+    sourceFiles.map(file => [file, path.relative(contentRoot, file).split(path.sep).join('/')]),
+  );
+  for (const { outputPath, markdown, androidMarkdown } of documents) {
     const destinationPath = path.join(outputRoot, outputPath);
 
     await mkdir(path.dirname(destinationPath), { recursive: true });
@@ -351,6 +355,7 @@ async function main() {
 
     const prepareStartedAt = Date.now();
     await prepareStage(stageRoot);
+    await buildStaticTree(stageRoot);
     console.log(`[timing] prepare_static_stage=${formatSeconds(Date.now() - prepareStartedAt)}`);
     logRunnerResources();
 
