@@ -33,7 +33,7 @@ describe('static deployment workflows', () => {
     const workflow = await readFile(resolve(process.cwd(), workflowPath), 'utf8');
 
     expect(workflow).toContain("'/docs/intro/index.txt'");
-    expect(workflow).toContain("'/docs/intro/__next.docs.txt'");
+    expect(workflow).toContain("'/docs/intro/__next._tree.txt'");
     expect(workflow).toContain(
       "grep -F '/docs/*/index.txt /docs/:splat/__next._full.txt 200'",
     );

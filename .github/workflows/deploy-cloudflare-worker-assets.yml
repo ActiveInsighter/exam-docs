@@ -223,6 +223,7 @@ jobs:
       STATIC_DOCS_SHARD_COUNT: ${{ inputs.shards || '8' }}
       STATIC_DOCS_SHARD_INDEX: ${{ matrix.shard }}
       STATIC_DOCS_SKIP_SEARCH_BUILD: '1'
+      STATIC_DOCS_SHARD_MARKDOWN: '1'
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -313,18 +314,22 @@ jobs:
           test -d .static-docs/_next/static
           test ! -e .static-docs/search-index.json
           test ! -e .static-docs/search
-          if [[ "${STATIC_DOCS_SHARD_INDEX}" == '0' ]]; then
-            test "${markdown}" = '982'
-          else
-            test "${markdown}" = '0'
-          fi
+          test "${markdown}" -gt 0
+          mv .static-docs/doc-versions.json "/tmp/versions-${STATIC_DOCS_SHARD_INDEX}.json"
       - name: Prepare merge payload
         shell: bash
         run: |
           set -euo pipefail
           payload="/tmp/static-shard-${STATIC_DOCS_SHARD_INDEX}.tar.zst"
           manifest="/tmp/static-chunks-${STATIC_DOCS_SHARD_INDEX}.sha256"
-          { find .static-docs/_next/static -type f -print0; printf '%s\0' .static-docs/docs/__next.docs.txt; } \
+          # Next inlines small layouts into the page segment. Hash a separate
+          # layout only when emitted and require all shards to agree on mode.
+          {
+            find .static-docs/_next/static -type f -print0
+            if [[ -s .static-docs/docs/__next.docs.txt ]]; then
+              printf '%s\0' .static-docs/docs/__next.docs.txt
+            fi
+          } \
             | sort -z \
             | xargs -0 sha256sum \
             | sed 's#  .static-docs/#  #' > "${manifest}"
@@ -334,11 +339,10 @@ jobs:
             tar --zstd -cf "${payload}" \
               --exclude='.static-docs/docs/index.html' \
               --exclude='.static-docs/docs/__next.docs.txt' \
-              --exclude='*.md' \
+              .static-docs/android \
               .static-docs/docs \
               .static-docs/_next/static
           fi
-          cp .static-docs/docs/__next.docs.txt "/tmp/static-layout-${STATIC_DOCS_SHARD_INDEX}.txt"
           ls -lh "${payload}" "${manifest}"
       - name: Upload shard payload
         uses: actions/upload-artifact@v4
@@ -347,7 +351,7 @@ jobs:
           path: |
             /tmp/static-shard-${{ matrix.shard }}.tar.zst
             /tmp/static-chunks-${{ matrix.shard }}.sha256
-            /tmp/static-layout-${{ matrix.shard }}.txt
+            /tmp/versions-${{ matrix.shard }}.json
           compression-level: 0
           retention-days: 1
       - name: Pre-upload shard assets to Cloudflare
@@ -364,9 +368,8 @@ jobs:
             node scripts/upload-cloudflare-assets.mjs .static-docs --worker "${CLOUDFLARE_WORKER_NAME}"
           else
             # Upload exactly this shard's contribution to the merged package; shard 0
-            # owns the shared chunks, the docs entry/layout and the Markdown exports.
+            # owns the shared chunks, the docs entry and layout.
             rm -f .static-docs/docs/index.html .static-docs/docs/__next.docs.txt
-            find .static-docs/docs -type f -name '*.md' -delete
             node scripts/upload-cloudflare-assets.mjs .static-docs/docs --worker "${CLOUDFLARE_WORKER_NAME}"
           fi
 
@@ -430,6 +433,9 @@ jobs:
                       seen.setdefault(rel, digest)
                       owners.setdefault(rel, shard)
               intersections = current if intersections is None else intersections & current
+          layout = 'docs/__next.docs.txt'
+          if layout in all_paths and layout not in intersections:
+              raise SystemExit('Inconsistent layout inlining across shards')
           print(f'static_chunk_union={len(all_paths)} common_to_all={len(intersections or set())} variant_paths={len(all_paths - (intersections or set()))}')
           if conflicts:
               for rel, first, second, left, right in conflicts[:50]:
@@ -486,6 +492,8 @@ jobs:
               raise SystemExit('Shard merge produced conflicting files.')
           PY
           done
+      - name: Merge Android document hashes
+        run: node scripts/merge-doc-versions.mjs /tmp/static-shards/static-shard-*/versions-*.json
       - name: Merge dedicated search assets
         shell: bash
         run: |
@@ -536,7 +544,7 @@ jobs:
           test -s .static-docs/docs/intro/index.html
           node scripts/verify-android-markdown.mjs .static-docs "${markdown}"
           test -s .static-docs/docs/intro/__next._full.txt
-          test -s .static-docs/docs/__next.docs.txt
+          test -s '.static-docs/docs/intro/__next.docs.$oc$slug.__PAGE__.txt'
           test ! -e .static-docs/docs/intro/__next.docs.txt
           test -s .static-docs/search-index.json
           test -s .static-docs/404.html
@@ -558,7 +566,9 @@ jobs:
           test -s .static-docs/.assetsignore
           test -s .static-docs/404.html
           grep -F '/docs/*/index.txt /docs/:splat/__next._full.txt 200' .static-docs/_redirects
-          grep -F '/docs/*/__next.docs.txt /docs/__next.docs.txt 200' .static-docs/_redirects
+          if [[ -s .static-docs/docs/__next.docs.txt ]]; then
+            grep -F '/docs/*/__next.docs.txt /docs/__next.docs.txt 200' .static-docs/_redirects
+          fi
           grep -Fx '/*.md' .static-docs/_headers
           grep -F 'Content-Type: text/markdown; charset=utf-8' .static-docs/_headers
           # Speed Brain's document rules leak every previous page on client-side navigation.
@@ -585,7 +595,7 @@ jobs:
             echo "- Local static package: $((package_bytes / 1024 / 1024)) MiB"
             echo "- Static generation: ${STATIC_DOCS_SHARD_COUNT} deterministic weighted shards + dedicated search runner"
             echo '- Worker JavaScript: same-origin Supabase Auth and question RPC gateway; documentation remains static'
-            echo '- RSC aliases: deduplicated locally and restored through two guarded Cloudflare 200 rewrites'
+            echo '- RSC aliases: deduplicated locally and restored through guarded Cloudflare 200 rewrites'
           } >> "${GITHUB_STEP_SUMMARY}"
       - name: Validate Wrangler configuration with a dry run
         if: ${{ (github.event_name == 'workflow_dispatch' && inputs.deploy != true) || github.ref == 'refs/heads/codex/optimize-build-deploy-20261020' }}
@@ -645,7 +655,7 @@ jobs:
             return 1
           }
           wait_for_route '/'
-          for path in '/docs/' '/search-index.json' '/docs/intro/' '/docs/intro.md' '/docs/intro/index.txt' '/docs/intro/__next.docs.txt'; do
+          for path in '/docs/' '/search-index.json' '/docs/intro/' '/docs/intro.md' '/docs/intro/index.txt' '/docs/intro/__next._tree.txt'; do
             wait_for_route "${path}"
           done
           route_list="$(mktemp)"

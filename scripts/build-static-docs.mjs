@@ -269,12 +269,18 @@ async function generateStaticMarkdownRoutes(outputRoot) {
     isStaticDocSourceFile(filePath),
   );
 
+  // Spread both reader formats across the existing CI runners. Sort first:
+  // readdir order is not guaranteed to match between independent checkouts.
+  const { shardIndex, shardCount } = getShardCoordinates();
+  const files = process.env.STATIC_DOCS_SHARD_MARKDOWN === '1'
+    ? sourceFiles.sort().filter((_, i) => i % shardCount === shardIndex)
+    : sourceFiles;
   const pages = new Map();
 
   const documents = await parallelBuild(
     new URL('./static-docs-markdown.mjs', import.meta.url).href,
     'buildStaticMarkdownDocument',
-    sourceFiles.map(file => [file, path.relative(contentRoot, file).split(path.sep).join('/')]),
+    files.map(file => [file, path.relative(contentRoot, file).split(path.sep).join('/')]),
   );
   for (const { outputPath, markdown, androidMarkdown } of documents) {
     const destinationPath = path.join(outputRoot, outputPath);
@@ -293,7 +299,7 @@ async function generateStaticMarkdownRoutes(outputRoot) {
     throw new Error('No documentation sources found for static markdown generation.');
   }
 
-  // Shard zero owns the complete directory and Markdown exports, regardless of the HTML shard layout.
+  // In distributed builds the merge job combines these partial version maps.
   const directory = await readFile(path.join(outputRoot, 'doc-sources.json'));
   await writeFile(path.join(outputRoot, 'doc-versions.json'), JSON.stringify({
     version: 1,
@@ -342,7 +348,7 @@ async function main() {
   const buildId = process.env.STATIC_DOCS_BUILD_ID || (await computeStaticBuildId(projectRoot));
 
   console.log(
-    `[static-docs] Shard ${shardIndex}/${shardCount}; global search/markdown owner: ${ownsGlobalAssets ? 'yes' : 'no'}.`,
+    `[static-docs] Shard ${shardIndex}/${shardCount}; global search owner: ${ownsGlobalAssets ? 'yes' : 'no'}.`,
   );
   console.log(`[static-docs] Shared build id: ${buildId}.`);
 
@@ -384,7 +390,7 @@ async function main() {
     console.log(`[timing] assemble_static_and_search=${formatSeconds(Date.now() - assembleStartedAt)}`);
 
     const markdownStartedAt = Date.now();
-    const markdownCount = ownsGlobalAssets
+    const markdownCount = ownsGlobalAssets || process.env.STATIC_DOCS_SHARD_MARKDOWN === '1'
       ? await generateStaticMarkdownRoutes(staticOutputRoot)
       : 0;
     console.log(`[timing] direct_markdown_build=${formatSeconds(Date.now() - markdownStartedAt)}`);
